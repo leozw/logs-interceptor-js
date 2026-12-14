@@ -5,13 +5,13 @@ import { ILogFilter } from '../../domain/interfaces/ILogFilter';
 import type { LogLevel } from '../../domain/value-objects/LogLevel';
 import { LogEntry } from '../../domain/entities/LogEntry';
 import {
-  detectSensitiveData,
   safeStringify,
   sanitizeData,
   shouldSample,
 } from '../../utils';
 import { boundedSnapshot } from '../memory/BoundedSnapshot';
 import { applyLabelPolicy } from './LabelPolicy';
+import { redactLogMessage } from './LogMessageRedactor';
 
 export interface LogFilterConfig {
   readonly levels: LogLevel[];
@@ -51,8 +51,10 @@ export class LogFilter implements ILogFilter {
   }
 
   filter(entry: LogEntry): LogEntry {
-    // Truncate message if too long
     let message = entry.message;
+    if (this.config.sanitize) {
+      message = redactLogMessage(message, this.config.sensitivePatterns);
+    }
     if (message.length > this.config.maxMessageLength) {
       message =
         message.substring(0, this.config.maxMessageLength) +
@@ -79,13 +81,6 @@ export class LogFilter implements ILogFilter {
           preview,
         };
       }
-    }
-
-    if (
-      this.config.sanitize &&
-      detectSensitiveData(message, this.config.sensitivePatterns)
-    ) {
-      message = '[REDACTED]';
     }
 
     return {
